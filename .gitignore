@@ -1,4 +1,4 @@
-config/db.php
+config/db.example.php
 config/*.json
 .env
 .DS_Store
