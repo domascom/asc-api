@@ -1,5 +1,5 @@
-config/db.example.php
-config/*.json
+config/
+
 .env
 .DS_Store
 Thumbs.db
