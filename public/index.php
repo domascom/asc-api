@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+
 header('Content-Type: application/json; charset=utf-8');
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -14,7 +19,7 @@ if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header('Vary: Origin');
 }
 header('Access-Control-Allow-Methods: GET, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Api-Key');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);
@@ -57,11 +62,111 @@ function getDb(): PDO
     return $pdo;
 }
 
-$cfg = getConfig();
-$providedKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
-$expectedKey = (string) ($cfg['api_key'] ?? '');
+function getGoogleFirebasePublicKeys(string $cacheFile = '/tmp/firebase_certs.json'): array
+{
+    if (is_file($cacheFile)) {
+        $cached = json_decode((string) file_get_contents($cacheFile), true);
+        if (is_array($cached) && (($cached['expires_at'] ?? 0) > time()) && !empty($cached['certs'])) {
+            $keys = [];
+            foreach ($cached['certs'] as $kid => $pem) {
+                $keys[$kid] = new Key($pem, 'RS256');
+            }
+            return $keys;
+        }
+    }
 
-if ($expectedKey === '' || !hash_equals($expectedKey, $providedKey)) {
+    $url = 'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+    $ctx = stream_context_create(['http' => ['timeout' => 5]]);
+    $raw = @file_get_contents($url, false, $ctx);
+    if ($raw === false) {
+        throw new RuntimeException('Unable to fetch Google public keys');
+    }
+
+    $maxAge = 3600;
+    foreach ($http_response_header ?? [] as $headerLine) {
+        if (stripos($headerLine, 'Cache-Control:') === 0 && preg_match('/max-age=(\d+)/i', $headerLine, $m)) {
+            $maxAge = max(60, (int) $m[1]);
+            break;
+        }
+    }
+
+    $certs = json_decode($raw, true);
+    if (!is_array($certs) || $certs === []) {
+        throw new RuntimeException('Invalid Google public key payload');
+    }
+
+    file_put_contents(
+        $cacheFile,
+        json_encode(['expires_at' => time() + $maxAge, 'certs' => $certs]),
+        LOCK_EX
+    );
+
+    $keys = [];
+    foreach ($certs as $kid => $pem) {
+        $keys[$kid] = new Key($pem, 'RS256');
+    }
+
+    return $keys;
+}
+
+function getAuthorizationHeader(): string
+{
+    if (!empty($_SERVER['HTTP_AUTHORIZATION'])) {
+        return (string) $_SERVER['HTTP_AUTHORIZATION'];
+    }
+    if (!empty($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+        return (string) $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+    }
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() as $name => $value) {
+            if (strtolower((string) $name) === 'authorization') {
+                return (string) $value;
+            }
+        }
+    }
+    return '';
+}
+
+function verifyFirebaseBearerToken(string $authHeader, string $projectId): ?array
+{
+    if ($projectId === '' || !preg_match('/^Bearer\s+(\S+)$/i', trim($authHeader), $matches)) {
+        return null;
+    }
+
+    try {
+        $keys = getGoogleFirebasePublicKeys();
+        $decoded = JWT::decode($matches[1], $keys);
+        $claims = json_decode(json_encode($decoded, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+
+        $expectedIss = 'https://securetoken.google.com/' . $projectId;
+        if (($claims['aud'] ?? '') !== $projectId) {
+            return null;
+        }
+        if (($claims['iss'] ?? '') !== $expectedIss) {
+            return null;
+        }
+        if (!is_string($claims['sub'] ?? null) || $claims['sub'] === '') {
+            return null;
+        }
+
+        return $claims;
+    } catch (Throwable $e) {
+        error_log('Firebase Bearer token verification failed: ' . $e->getMessage());
+        return null;
+    }
+}
+
+function hasAllowedRole(array $claims, array $allowedRoles): bool
+{
+    $role = $claims['role'] ?? null;
+    return is_string($role) && in_array($role, $allowedRoles, true);
+}
+
+$cfg = getConfig();
+$projectId = (string) ($cfg['firebase_project_id'] ?? '');
+$claims = verifyFirebaseBearerToken(getAuthorizationHeader(), $projectId);
+
+if ($claims === null) {
     http_response_code(401);
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
@@ -78,6 +183,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 
 try {
     if ($path === '/locations') {
+        if (!hasAllowedRole($claims, ['owner', 'admin'])) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Forbidden']);
+            exit;
+        }
+
         $pdo = getDb();
         $stmt = $pdo->query(
             "SELECT code,
