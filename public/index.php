@@ -9,18 +9,27 @@ $allowedOrigins = [
     'https://www.asc.com.my',
     'http://localhost:4321',
 ];
-
-if (in_array($origin, $allowedOrigins, true)) {
+if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: {$origin}");
     header('Vary: Origin');
 }
-
 header('Access-Control-Allow-Methods: GET, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Api-Key');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);
     exit;
+}
+
+function getConfig(): array
+{
+    static $cfg = null;
+    if (is_array($cfg)) {
+        return $cfg;
+    }
+
+    $cfg = require '/var/www/api.asc.com.my/config/db.php';
+    return $cfg;
 }
 
 function getDb(): PDO
@@ -30,10 +39,11 @@ function getDb(): PDO
         return $pdo;
     }
 
-    $cfg = require '/var/www/api.asc.com.my/config/db.php';
+    $cfg = getConfig();
     $dsn = sprintf(
-        'mysql:host=%s;dbname=%s;charset=%s',
+        'mysql:host=%s;port=%s;dbname=%s;charset=%s',
         $cfg['host'],
+        $cfg['port'] ?? 3306,
         $cfg['dbname'],
         $cfg['charset'] ?? 'utf8mb4'
     );
@@ -45,6 +55,16 @@ function getDb(): PDO
     ]);
 
     return $pdo;
+}
+
+$cfg = getConfig();
+$providedKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
+$expectedKey = (string) ($cfg['api_key'] ?? '');
+
+if ($expectedKey === '' || !hash_equals($expectedKey, $providedKey)) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
+    exit;
 }
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
