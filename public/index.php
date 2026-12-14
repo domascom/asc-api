@@ -158,6 +158,9 @@ function verifyFirebaseBearerToken(string $authHeader, string $projectId): ?arra
 
 function hasAllowedRole(array $claims, array $allowedRoles): bool
 {
+    if (($claims['admin'] ?? false) === true) {
+        return true;
+    }
     $role = $claims['role'] ?? null;
     return is_string($role) && in_array($role, $allowedRoles, true);
 }
