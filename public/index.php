@@ -80,7 +80,7 @@ try {
     if ($path === '/locations') {
         $pdo = getDb();
         $stmt = $pdo->query(
-            "SELECT code, loc_name, address_line1, address_line2, postcode, city, loc_state, loc_status  FROM locations WHERE status = 'active' ORDER BY id ASC"
+            "SELECT code, loc_name, address_line1, address_line2, postcode, city, loc_state, loc_status  FROM locations ORDER BY id ASC"
         );
         $codes = array_column($stmt->fetchAll(), 'code');
         $names = array_column($stmt->fetchAll(), 'loc_name');
