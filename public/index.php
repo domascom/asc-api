@@ -6,6 +6,7 @@ header('Content-Type: application/json; charset=utf-8');
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = [
     'https://desk.asc.com.my',
+    'https://www.asc.com.my',
     'http://localhost:4321',
 ];
 if (in_array($origin, $allowedOrigins, true)) {
