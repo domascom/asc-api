@@ -30,7 +30,7 @@ function getDb(): PDO
         return $pdo;
     }
 
-    $cfg = require '/var/www/api-asc/config/db.php';
+    $cfg = require '/var/www/api.asc.com.my/config/db.php';
     $dsn = sprintf(
         'mysql:host=%s;dbname=%s;charset=%s',
         $cfg['host'],
