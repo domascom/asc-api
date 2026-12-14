@@ -80,27 +80,18 @@ try {
     if ($path === '/locations') {
         $pdo = getDb();
         $stmt = $pdo->query(
-            "SELECT code, loc_name, address_line1, address_line2, postcode, city, loc_state, loc_status FROM locations ORDER BY id ASC"
+            "SELECT code,
+                    loc_name   AS name,
+                    address_line1, address_line2, postcode, city,
+                    loc_state  AS state,
+                    loc_status AS status
+            FROM locations
+            ORDER BY id ASC"
         );
-        $codes = array_column($stmt->fetchAll(), 'code');
-        $names = array_column($stmt->fetchAll(), 'loc_name');
-        $address_line1s = array_column($stmt->fetchAll(), 'address_line1');
-        $address_line2s = array_column($stmt->fetchAll(), 'address_line2');
-        $postcodes = array_column($stmt->fetchAll(), 'postcode');
-        $cities = array_column($stmt->fetchAll(), 'city');
-        $states = array_column($stmt->fetchAll(), 'loc_state');
-        $status = array_column($stmt->fetchAll(), 'loc_status');
-        
 
         echo json_encode([
-            'ok' => true,
-            'codes' => $codes,
-            'address_line1s' => $address_line1s,
-            'address_line2s' => $address_line2s,
-            'postcodes' => $postcodes,
-            'cities' => $cities,
-            'states' => $states,
-            'status' => $status
+            'ok'        => true,
+            'locations' => $stmt->fetchAll(PDO::FETCH_ASSOC),
         ]);
         exit;
     }
