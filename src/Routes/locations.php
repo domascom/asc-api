@@ -146,7 +146,7 @@ if (preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
     $code = strtoupper($matches[1]);
 
     if ($method === 'GET') {
-        $location = getLocationById($pdo, $id);
+        $location = getLocationByCode($pdo, $code);
         if ($location === null) {
             sendJson(404, ['ok' => false, 'error' => 'Location not found']);
         }
