@@ -25,5 +25,6 @@ jobs:
             --exclude='.git/' \
             --exclude='.github/' \
             --exclude='config/' \
+            --exclude='vendor/' \
             -e "ssh -p ${{ secrets.LINODE_PORT }}" \
             ./ "${{ secrets.LINODE_USER }}@${{ secrets.LINODE_HOST }}:/var/www/api.asc.com.my/"
