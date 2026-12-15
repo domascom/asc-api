@@ -4,6 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/src/Http/Response.php';
 require dirname(__DIR__) . '/src/Auth/FirebaseAuth.php';
+require dirname(__DIR__) . '/src/Auth/FirebaseAdmin.php';
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = [
@@ -29,6 +30,8 @@ if ($claims === null) {
     sendJson(401, ['ok' => false, 'error' => 'Unauthorized']);
 }
 
+$firebaseAdmin = new App\Auth\FirebaseAdmin('/var/www/api/config/firebase-service-account.json');
+
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = preg_replace('#^/v1#', '', $path) ?: '/';
@@ -39,7 +42,10 @@ try {
         require dirname(__DIR__) . '/src/Routes/locations.php';
         exit;
     }
-
+    if ($path === '/users' || preg_match('#^/users/[1-9][0-9]*$#', $path)) {
+        require dirname(__DIR__) . '/src/Routes/users.php';
+        exit;
+    }
     sendJson(404, ['ok' => false, 'error' => 'Not found']);
 } catch (Throwable $e) {
     error_log($e->getMessage());
