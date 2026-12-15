@@ -37,7 +37,7 @@ $path = preg_replace('#^/v1#', '', $path) ?: '/';
 $path = '/' . trim($path, '/');
 
 try {
-    if ($path === '/locations' || preg_match('#^/locations/([1-9]\d*)$#', $path)) {
+    if ($path === '/locations' || preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path)) {
         require dirname(__DIR__) . '/src/Routes/locations.php';
         exit;
     }

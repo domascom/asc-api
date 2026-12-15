@@ -85,10 +85,10 @@ function getLocationById(PDO $pdo, int $id): ?array
                 users,
                 loc_status AS status
          FROM locations
-         WHERE code = :code
+         WHERE id = :id
          LIMIT 1"
     );
-    $stmt->execute([':code' => strtoupper($code)]);
+    $stmt->execute([':id' => $id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return $row === false ? null : $row;
 }
