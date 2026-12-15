@@ -1,0 +1,189 @@
+<?php
+declare(strict_types=1);
+
+requireAllowedRole($claims, ['owner', 'admin']);
+
+function parseLocationInput(array $input, bool $isCreate): array
+{
+    $errors = [];
+    $fields = [];
+
+    if ($isCreate || array_key_exists('code', $input)) {
+        $code = strtoupper(trim((string) ($input['code'] ?? '')));
+        if ($code === '') {
+            $errors['code'] = 'Code is required';
+        } elseif (mb_strlen($code) > 12) {
+            $errors['code'] = 'Code must be 12 characters or fewer';
+        } else {
+            $fields['code'] = $code;
+        }
+    }
+
+    if ($isCreate || array_key_exists('name', $input)) {
+        $name = trim((string) ($input['name'] ?? ''));
+        if ($name === '') {
+            $errors['name'] = 'Name is required';
+        } elseif (mb_strlen($name) > 120) {
+            $errors['name'] = 'Name must be 120 characters or fewer';
+        } else {
+            $fields['loc_name'] = $name;
+        }
+    }
+
+    $textMap = [
+        'address_line1' => ['address_line1', 120],
+        'address_line2' => ['address_line2', 120],
+        'postcode'      => ['postcode', 10],
+        'city'          => ['city', 80],
+        'state'         => ['loc_state', 80],
+    ];
+
+    foreach ($textMap as $inputKey => [$dbCol, $maxLen]) {
+        if ($isCreate || array_key_exists($inputKey, $input)) {
+            $fields[$dbCol] = cleanNullableText($input[$inputKey] ?? null, $maxLen);
+        }
+    }
+
+    if ($isCreate || array_key_exists('phone', $input)) {
+        $fields['phone'] = cleanDigitsPhone($input['phone'] ?? null);
+    }
+
+    if ($isCreate || array_key_exists('users', $input)) {
+        $rawUsers = $input['users'] ?? 0;
+        if (filter_var($rawUsers, FILTER_VALIDATE_INT) === false || (int) $rawUsers < 0) {
+            $errors['users'] = 'Users must be a non-negative integer';
+        } else {
+            $fields['users'] = (int) $rawUsers;
+        }
+    }
+
+    if ($isCreate || array_key_exists('status', $input)) {
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        if (!in_array($status, ['active', 'inactive'], true)) {
+            $errors['status'] = 'Status must be active or inactive';
+        } else {
+            $fields['loc_status'] = $status;
+        }
+    }
+
+    if ($errors !== []) {
+        sendJson(422, ['ok' => false, 'error' => 'Validation failed', 'fields' => $errors]);
+    }
+
+    return $fields;
+}
+
+function getLocationById(PDO $pdo, int $id): ?array
+{
+    $stmt = $pdo->prepare(
+        "SELECT id,
+                code,
+                loc_name   AS name,
+                address_line1, address_line2, postcode, city,
+                loc_state  AS state,
+                phone,
+                users,
+                loc_status AS status
+         FROM locations
+         WHERE id = :id
+         LIMIT 1"
+    );
+    $stmt->execute([':id' => $id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row === false ? null : $row;
+}
+
+$pdo = getDb();
+
+if ($path === '/locations') {
+    if ($method === 'GET') {
+        $stmt = $pdo->query(
+            "SELECT id,
+                    code,
+                    loc_name   AS name,
+                    address_line1, address_line2, postcode, city,
+                    loc_state  AS state,
+                    phone,
+                    users,
+                    loc_status AS status
+             FROM locations
+             ORDER BY id ASC"
+        );
+        sendJson(200, ['ok' => true, 'locations' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
+    }
+
+    if ($method === 'POST') {
+        $fields = parseLocationInput(readJsonBody(), true);
+        $columns = array_keys($fields);
+        $placeholders = array_map(static fn(string $col): string => ':' . $col, $columns);
+        $params = [];
+        foreach ($fields as $col => $val) {
+            $params[':' . $col] = $val;
+        }
+
+        try {
+            $sql = sprintf(
+                'INSERT INTO locations (%s) VALUES (%s)',
+                implode(', ', $columns),
+                implode(', ', $placeholders)
+            );
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $newId = (int) $pdo->lastInsertId();
+            sendJson(201, ['ok' => true, 'location' => getLocationById($pdo, $newId)]);
+        } catch (PDOException $e) {
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                sendJson(409, ['ok' => false, 'error' => 'Location code already exists']);
+            }
+            throw $e;
+        }
+    }
+
+    sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
+}
+
+if (preg_match('#^/locations/([1-9]\d*)$#', $path, $matches)) {
+    $id = (int) $matches[1];
+
+    if ($method === 'GET') {
+        $location = getLocationById($pdo, $id);
+        if ($location === null) {
+            sendJson(404, ['ok' => false, 'error' => 'Location not found']);
+        }
+        sendJson(200, ['ok' => true, 'location' => $location]);
+    }
+
+    if ($method === 'PUT' || $method === 'PATCH') {
+        if (getLocationById($pdo, $id) === null) {
+            sendJson(404, ['ok' => false, 'error' => 'Location not found']);
+        }
+
+        $fields = parseLocationInput(readJsonBody(), false);
+        if ($fields === []) {
+            sendJson(400, ['ok' => false, 'error' => 'No fields to update']);
+        }
+
+        $setParts = [];
+        $params = [':id' => $id];
+        foreach ($fields as $col => $val) {
+            $setParts[] = "{$col} = :{$col}";
+            $params[':' . $col] = $val;
+        }
+
+        try {
+            $sql = 'UPDATE locations SET ' . implode(', ', $setParts) . ' WHERE id = :id';
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            sendJson(200, ['ok' => true, 'location' => getLocationById($pdo, $id)]);
+        } catch (PDOException $e) {
+            if (($e->errorInfo[1] ?? null) === 1062) {
+                sendJson(409, ['ok' => false, 'error' => 'Location code already exists']);
+            }
+            throw $e;
+        }
+    }
+
+    sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
+}
+
+sendJson(404, ['ok' => false, 'error' => 'Not found']);
