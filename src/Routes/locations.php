@@ -12,8 +12,8 @@ function parseLocationInput(array $input, bool $isCreate): array
         $code = strtoupper(trim((string) ($input['code'] ?? '')));
         if ($code === '') {
             $errors['code'] = 'Code is required';
-        } elseif (mb_strlen($code) > 12) {
-            $errors['code'] = 'Code must be 12 characters or fewer';
+        } elseif (!preg_match('/^[A-Z0-9_-]{1,12}$/', $code)) {
+            $errors['code'] = 'Code must be 1-12 letters, numbers, hyphens, or underscores';
         } else {
             $fields['code'] = $code;
         }
@@ -129,8 +129,7 @@ if ($path === '/locations') {
             );
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            $newId = (int) $pdo->lastInsertId();
-            sendJson(201, ['ok' => true, 'location' => getLocationById($pdo, $newId)]);
+            sendJson(201, ['ok' => true, 'location' => getLocationByCode($pdo, $fields['code'])]);
         } catch (PDOException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) {
                 sendJson(409, ['ok' => false, 'error' => 'Location code already exists']);
@@ -154,7 +153,8 @@ if (preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
     }
 
     if ($method === 'PUT' || $method === 'PATCH') {
-        if (getLocationById($pdo, $id) === null) {
+        $existing = getLocationByCode($pdo, $code);
+        if ($existing === null) {
             sendJson(404, ['ok' => false, 'error' => 'Location not found']);
         }
 
@@ -164,7 +164,7 @@ if (preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
         }
 
         $setParts = [];
-        $params = [':id' => $id];
+        $params = [':id' => (int) $existing['id']];
         foreach ($fields as $col => $val) {
             $setParts[] = "{$col} = :{$col}";
             $params[':' . $col] = $val;
@@ -174,7 +174,8 @@ if (preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
             $sql = 'UPDATE locations SET ' . implode(', ', $setParts) . ' WHERE id = :id';
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            sendJson(200, ['ok' => true, 'location' => getLocationById($pdo, $id)]);
+            $updatedCode = $fields['code'] ?? $code;
+            sendJson(200, ['ok' => true, 'location' => getLocationByCode($pdo, $updatedCode)]);
         } catch (PDOException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) {
                 sendJson(409, ['ok' => false, 'error' => 'Location code already exists']);
