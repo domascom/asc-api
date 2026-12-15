@@ -73,7 +73,7 @@ function parseLocationInput(array $input, bool $isCreate): array
     return $fields;
 }
 
-function getLocationById(PDO $pdo, int $id): ?array
+function getLocationByCode(PDO $pdo, string $code): ?array
 {
     $stmt = $pdo->prepare(
         "SELECT id,
@@ -142,8 +142,8 @@ if ($path === '/locations') {
     sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
 }
 
-if (preg_match('#^/locations/([1-9]\d*)$#', $path, $matches)) {
-    $id = (int) $matches[1];
+if (preg_match('#^/locations/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
+    $code = strtoupper($matches[1]);
 
     if ($method === 'GET') {
         $location = getLocationById($pdo, $id);

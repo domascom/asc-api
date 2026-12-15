@@ -8,8 +8,6 @@ require dirname(__DIR__) . '/src/Auth/FirebaseAuth.php';
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowedOrigins = [
     'http://localhost:4321',
-    'https://desk.asc.com.my',
-    'https://www.asc.com.my',
 ];
 if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header("Access-Control-Allow-Origin: {$origin}");
