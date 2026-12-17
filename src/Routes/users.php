@@ -29,24 +29,6 @@ function requireUserRouteAccess(array $claims, string $method): void
     }
 }
 
-function parseQueryUid(): ?string
-{
-    if (!array_key_exists('uid', $_GET)) {
-        return null;
-    }
-
-    $uid = trim((string) $_GET['uid']);
-    if ($uid === '' || strlen($uid) > 128 || !preg_match('/^[A-Za-z0-9_-]{1,128}$/', $uid)) {
-        sendJson(422, [
-            'ok' => false,
-            'error' => 'Validation failed',
-            'fields' => ['uid' => 'Invalid uid query parameter'],
-        ]);
-    }
-
-    return $uid;
-}
-
 function normalizePermissions(mixed $raw, bool $isCreate): array
 {
     if ($raw === null) {
@@ -248,17 +230,7 @@ if ($normalizedPath === '') {
 }
 
 if ($normalizedPath === '/users') {
-    $queryUid = parseQueryUid();
-
     if ($method === 'GET') {
-        if ($queryUid !== null) {
-            $user = getUserByFirebaseUid($pdo, $queryUid);
-            if ($user === null) {
-                sendJson(404, ['ok' => false, 'error' => 'User not found']);
-            }
-            sendJson(200, ['ok' => true, 'user' => $user]);
-        }
-
         $stmt = $pdo->query(
             'SELECT id, firebase_uid, email, full_name, home_location,
                     allow_other_locations, permissions, user_status,
@@ -335,16 +307,29 @@ if ($normalizedPath === '/users') {
         }
     }
 
-    if ($method === 'PUT' || $method === 'PATCH') {
-        if ($queryUid === null) {
-            sendJson(422, [
-                'ok' => false,
-                'error' => 'Validation failed',
-                'fields' => ['uid' => 'uid query parameter is required'],
-            ]);
-        }
+    sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
+}
 
-        $existing = getUserByFirebaseUid($pdo, $queryUid);
+if (preg_match('#^/users/([^/]+)$#', $normalizedPath, $matches)) {
+    $uid = trim(urldecode($matches[1]));
+    if ($uid === '' || strlen($uid) > 128) {
+        sendJson(422, [
+            'ok' => false,
+            'error' => 'Validation failed',
+            'fields' => ['uid' => 'Invalid user identifier'],
+        ]);
+    }
+
+    if ($method === 'GET') {
+        $user = getUserByFirebaseUid($pdo, $uid);
+        if ($user === null) {
+            sendJson(404, ['ok' => false, 'error' => 'User not found']);
+        }
+        sendJson(200, ['ok' => true, 'user' => $user]);
+    }
+
+    if ($method === 'PUT' || $method === 'PATCH') {
+        $existing = getUserByFirebaseUid($pdo, $uid);
         if ($existing === null) {
             sendJson(404, ['ok' => false, 'error' => 'User not found']);
         }
@@ -369,19 +354,19 @@ if ($normalizedPath === '/users') {
 
         try {
             if ($isBecomingActive) {
-                $firebaseAdmin->setUserDisabled($queryUid, false);
+                $firebaseAdmin->setUserDisabled($uid, false);
             }
 
             if (array_key_exists('permissions', $fields) || $isBecomingInactive) {
                 $permsArray = $isBecomingInactive
                     ? $allFalsePerms
                     : (json_decode($fields['permissions'], true) ?: []);
-                $firebaseAdmin->setCustomClaims($queryUid, $permsArray);
+                $firebaseAdmin->setCustomClaims($uid, $permsArray);
             }
 
             if ($isBecomingInactive) {
-                $firebaseAdmin->setUserDisabled($queryUid, true);
-                $firebaseAdmin->revokeRefreshTokens($queryUid);
+                $firebaseAdmin->setUserDisabled($uid, true);
+                $firebaseAdmin->revokeRefreshTokens($uid);
             }
         } catch (Throwable $e) {
             error_log('Firebase account/claim sync failed: ' . $e->getMessage());
@@ -392,7 +377,7 @@ if ($normalizedPath === '/users') {
         }
 
         $setParts = [];
-        $params = [':firebase_uid' => $queryUid];
+        $params = [':firebase_uid' => $uid];
         foreach ($fields as $col => $val) {
             $setParts[] = "{$col} = :{$col}";
             $params[':' . $col] = $val;
@@ -402,7 +387,7 @@ if ($normalizedPath === '/users') {
             $sql = 'UPDATE users SET ' . implode(', ', $setParts) . ' WHERE firebase_uid = :firebase_uid';
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            sendJson(200, ['ok' => true, 'user' => getUserByFirebaseUid($pdo, $queryUid)]);
+            sendJson(200, ['ok' => true, 'user' => getUserByFirebaseUid($pdo, $uid)]);
         } catch (PDOException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) {
                 sendJson(409, ['ok' => false, 'error' => 'User with that Firebase UID or email already exists']);
