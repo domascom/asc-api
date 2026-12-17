@@ -202,4 +202,20 @@ final class FirebaseAdmin
             'localId' => $uid,
         ]);
     }
+
+    public function setUserDisabled(string $uid, bool $disabled): void
+    {
+        $this->identityToolkitRequest('POST', 'accounts:update', [
+            'localId' => $uid,
+            'disableUser' => $disabled,
+        ]);
+    }
+
+    public function revokeRefreshTokens(string $uid): void
+    {
+        $this->identityToolkitRequest('POST', 'accounts:update', [
+            'localId' => $uid,
+            'validSince' => time(),
+        ]);
+    }
 }

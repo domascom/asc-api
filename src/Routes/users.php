@@ -242,6 +242,10 @@ if ($path === '/users') {
         try {
             $firebaseUid = $firebaseAdmin->createUser($fields['email'], $password);
             $firebaseAdmin->setCustomClaims($firebaseUid, $permsArray);
+            if (($fields['user_status'] ?? 'active') === 'inactive') {
+                $firebaseAdmin->setUserDisabled($firebaseUid, true);
+                $firebaseAdmin->revokeRefreshTokens($firebaseUid);
+            }
         } catch (Throwable $e) {
             error_log('Firebase user provisioning failed: ' . $e->getMessage());
             sendJson(502, [
@@ -313,17 +317,39 @@ if (preg_match('#^/users/([1-9][0-9]*)$#', $path, $matches)) {
             validateUserHomeLocation($pdo, $fields['home_location']);
         }
 
-        if (array_key_exists('permissions', $fields)) {
-            $permsArray = json_decode($fields['permissions'], true) ?: [];
-            try {
-                $firebaseAdmin->setCustomClaims((string) $existing['firebase_uid'], $permsArray);
-            } catch (Throwable $e) {
-                error_log('Firebase claim sync failed: ' . $e->getMessage());
-                sendJson(502, [
-                    'ok' => false,
-                    'error' => 'Failed to sync Firebase custom claims: ' . $e->getMessage(),
-                ]);
+        $isBecomingInactive = ($fields['user_status'] ?? null) === 'inactive';
+        $isBecomingActive = ($fields['user_status'] ?? null) === 'active'
+            && (($existing['user_status'] ?? 'active') !== 'active');
+        $allFalsePerms = array_fill_keys(ALLOWED_PERMISSION_KEYS, false);
+
+        if ($isBecomingInactive) {
+            $fields['permissions'] = json_encode($allFalsePerms, JSON_UNESCAPED_SLASHES);
+        }
+
+        $uid = (string) $existing['firebase_uid'];
+
+        try {
+            if ($isBecomingActive) {
+                $firebaseAdmin->setUserDisabled($uid, false);
             }
+
+            if (array_key_exists('permissions', $fields) || $isBecomingInactive) {
+                $permsArray = $isBecomingInactive
+                    ? $allFalsePerms
+                    : (json_decode($fields['permissions'], true) ?: []);
+                $firebaseAdmin->setCustomClaims($uid, $permsArray);
+            }
+
+            if ($isBecomingInactive) {
+                $firebaseAdmin->setUserDisabled($uid, true);
+                $firebaseAdmin->revokeRefreshTokens($uid);
+            }
+        } catch (Throwable $e) {
+            error_log('Firebase account/claim sync failed: ' . $e->getMessage());
+            sendJson(502, [
+                'ok' => false,
+                'error' => 'Failed to sync Firebase account state: ' . $e->getMessage(),
+            ]);
         }
 
         $setParts = [];
