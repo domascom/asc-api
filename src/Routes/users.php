@@ -1,17 +1,33 @@
 <?php
 declare(strict_types=1);
 
-requireAllowedRole($claims, ['owner', 'admin']);
-
 const ALLOWED_PERMISSION_KEYS = [
     'sales',
-    'purchases',
-    'inventory',
+    'manager',
+    'procurement',
     'accounting',
-    'read_only',
-    'users_manage',
-    'settings_manage',
+    'auditor',
+    'admin',
 ];
+
+function hasClaim(array $claims, string $key): bool
+{
+    return ($claims[$key] ?? false) === true;
+}
+
+function requireUserRouteAccess(array $claims, string $method): void
+{
+    if ($method === 'GET') {
+        if (!hasClaim($claims, 'admin') && !hasClaim($claims, 'auditor')) {
+            sendJson(403, ['ok' => false, 'error' => 'Forbidden']);
+        }
+        return;
+    }
+
+    if (!hasClaim($claims, 'admin')) {
+        sendJson(403, ['ok' => false, 'error' => 'Forbidden']);
+    }
+}
 
 function normalizePermissions(mixed $raw, bool $isCreate): array
 {
@@ -189,6 +205,8 @@ function getUserById(PDO $pdo, int $id): ?array
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return $row === false ? null : formatUserRow($row);
 }
+
+requireUserRouteAccess($claims, $method);
 
 $pdo = getDb();
 

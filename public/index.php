@@ -30,8 +30,6 @@ if ($claims === null) {
     sendJson(401, ['ok' => false, 'error' => 'Unauthorized']);
 }
 
-$firebaseAdmin = new App\Auth\FirebaseAdmin('/var/www/api/config/firebase-service-account.json');
-
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = preg_replace('#^/v1#', '', $path) ?: '/';
@@ -43,6 +41,7 @@ try {
         exit;
     }
     if ($path === '/users' || preg_match('#^/users/[1-9][0-9]*$#', $path)) {
+        $firebaseAdmin = new App\Auth\FirebaseAdmin('/var/www/api.asc.com.my/config/firebase-service-account.json');
         require dirname(__DIR__) . '/src/Routes/users.php';
         exit;
     }
