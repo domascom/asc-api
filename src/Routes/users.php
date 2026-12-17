@@ -68,7 +68,7 @@ function parseUserInput(array $input, bool $isCreate, bool $requireFirebaseUid =
     $errors = [];
     $fields = [];
 
-    if ($isCreate && $requireFirebaseUid || array_key_exists('firebase_uid', $input)) {
+    if (($isCreate && $requireFirebaseUid) || array_key_exists('firebase_uid', $input)) {
         $uid = trim((string) ($input['firebase_uid'] ?? ''));
         if ($uid === '') {
             $errors['firebase_uid'] = 'Firebase UID is required';
@@ -222,11 +222,7 @@ if ($path === '/users') {
         $permsArray = json_decode($fields['permissions'], true) ?: [];
 
         try {
-            $firebaseUid = $firebaseAdmin->createUser(
-                $fields['email'],
-                $password,
-                $fields['full_name']
-            );
+            $firebaseUid = $firebaseAdmin->createUser($fields['email'], $password);
             $firebaseAdmin->setCustomClaims($firebaseUid, $permsArray);
         } catch (Throwable $e) {
             error_log('Firebase user provisioning failed: ' . $e->getMessage());
