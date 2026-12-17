@@ -303,7 +303,7 @@ if ($path === '/users') {
 }
 
 if (preg_match('#^/users/([A-Za-z0-9_-]{1,128})$#', $path, $matches)) {
-    $userId = (int) $matches[1];
+    $userId = (string) $matches[1];
 
     if ($method === 'GET') {
         $user = getUserByFirebaseUid($pdo, $userId);
