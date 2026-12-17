@@ -206,21 +206,6 @@ function getUserById(PDO $pdo, int $id): ?array
     return $row === false ? null : formatUserRow($row);
 }
 
-//firebase
-function getUserByFirebaseUid(PDO $pdo, string $firebaseUid): ?array
-{
-    $stmt = $pdo->prepare(
-        'SELECT id, firebase_uid, name
-         FROM users
-         WHERE firebase_uid = :firebase_uid
-         LIMIT 1'
-    );
-    $stmt->execute([':firebase_uid' => $firebaseUid]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    return $row === false ? null : formatUserRow($row);
-}
-
 requireUserRouteAccess($claims, $method);
 
 $pdo = getDb();
@@ -302,11 +287,11 @@ if ($path === '/users') {
     sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
 }
 
-if (preg_match('#^/users/([A-Za-z0-9_-]{1,128})$#', $path, $matches)) {
-    $userId = (string) $matches[1];
+if (preg_match('#^/users/([1-9][0-9]*)$#', $path, $matches)) {
+    $userId = (int) $matches[1];
 
     if ($method === 'GET') {
-        $user = getUserByFirebaseUid($pdo, $userId);
+        $user = getUserById($pdo, $userId);
         if ($user === null) {
             sendJson(404, ['ok' => false, 'error' => 'User not found']);
         }
@@ -314,7 +299,7 @@ if (preg_match('#^/users/([A-Za-z0-9_-]{1,128})$#', $path, $matches)) {
     }
 
     if ($method === 'PUT' || $method === 'PATCH') {
-        $existing = getUserByFirebaseUid($pdo, $userId);
+        $existing = getUserById($pdo, $userId);
         if ($existing === null) {
             sendJson(404, ['ok' => false, 'error' => 'User not found']);
         }
@@ -352,7 +337,7 @@ if (preg_match('#^/users/([A-Za-z0-9_-]{1,128})$#', $path, $matches)) {
             $sql = 'UPDATE users SET ' . implode(', ', $setParts) . ' WHERE id = :id';
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
-            sendJson(200, ['ok' => true, 'user' => getUserByFirebaseUid($pdo, $userId)]);
+            sendJson(200, ['ok' => true, 'user' => getUserById($pdo, $userId)]);
         } catch (PDOException $e) {
             if (($e->errorInfo[1] ?? null) === 1062) {
                 sendJson(409, ['ok' => false, 'error' => 'User with that Firebase UID or email already exists']);
