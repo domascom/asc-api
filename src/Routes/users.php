@@ -191,17 +191,17 @@ function formatUserRow(array $row): array
     return $row;
 }
 
-function getUserById(PDO $pdo, string $id): ?array
+function getUserById(PDO $pdo, int $id): ?array
 {
     $stmt = $pdo->prepare(
         'SELECT id, firebase_uid, email, full_name, home_location,
                 allow_other_locations, permissions, user_status,
                 created_at, updated_at
          FROM users
-         WHERE firebase_uid = :firebase_uid
+         WHERE id = :id
          LIMIT 1'
     );
-    $stmt->execute([':firebase_uid' => $id]);
+    $stmt->execute([':id' => $id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return $row === false ? null : formatUserRow($row);
 }
@@ -287,7 +287,7 @@ if ($path === '/users') {
     sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
 }
 
-if (preg_match('#^/users/([A-Za-z0-9_-]{1,12})$#', $path, $matches)) {
+if (preg_match('#^/users/([1-9][0-9]*)$#', $path, $matches)) {
     $userId = (int) $matches[1];
 
     if ($method === 'GET') {
