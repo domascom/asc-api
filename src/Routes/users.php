@@ -213,10 +213,10 @@ function getUserByFirebaseUid(PDO $pdo, string $firebaseUid): ?array
                 allow_other_locations, permissions, user_status,
                 created_at, updated_at
          FROM users
-         WHERE firebase_uid = :firebase_uid
+         WHERE firebase_uid = :uid
          LIMIT 1'
     );
-    $stmt->execute([':firebase_uid' => $firebaseUid]);
+    $stmt->execute([':uid' => $firebaseUid]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return $row === false ? null : formatUserRow($row);
 }
