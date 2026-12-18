@@ -239,7 +239,10 @@ if ($path === '/users') {
     }
 
     if ($method === 'POST') {
+        error_log('[POST /users] 0. Entered POST /users');
         $rawInput = readJsonBody();
+        error_log('[POST /users] 0a. Parsed JSON keys: ' . implode(',', array_keys($rawInput)));
+
         $password = trim((string) ($rawInput['password'] ?? ''));
         if ($password === '' || strlen($password) < 6) {
             sendJson(422, [
@@ -250,19 +253,29 @@ if ($path === '/users') {
         }
 
         $fields = parseUserInput($rawInput, true, false);
+        error_log('[POST /users] 0b. Validated fields for ' . ($fields['email'] ?? 'unknown'));
+
         validateUserHomeLocation($pdo, $fields['home_location'] ?? null);
+        error_log('[POST /users] 0c. Home location validated: ' . ($fields['home_location'] ?? 'null'));
 
         $permsArray = json_decode($fields['permissions'], true) ?: [];
 
         try {
+            error_log('[POST /users] 1. Starting createUser for ' . $fields['email']);
             $firebaseUid = $firebaseAdmin->createUser($fields['email'], $password);
+            error_log('[POST /users] 2. Created Firebase UID: ' . $firebaseUid);
+
+            error_log('[POST /users] 3. Setting custom claims: ' . json_encode($permsArray));
             $firebaseAdmin->setCustomClaims($firebaseUid, $permsArray);
+            error_log('[POST /users] 4. Custom claims set');
+
             if (($fields['user_status'] ?? 'active') === 'inactive') {
                 $firebaseAdmin->setUserDisabled($firebaseUid, true);
                 $firebaseAdmin->revokeRefreshTokens($firebaseUid);
+                error_log('[POST /users] 5. User disabled & tokens revoked');
             }
         } catch (Throwable $e) {
-            error_log('Firebase user provisioning failed: ' . $e->getMessage());
+            error_log('[POST /users] FAILED Firebase: ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
             sendJson(502, [
                 'ok' => false,
                 'error' => 'Failed to provision Firebase account: ' . $e->getMessage(),
@@ -284,16 +297,20 @@ if ($path === '/users') {
                 implode(', ', $columns),
                 implode(', ', $placeholders)
             );
+            error_log('[POST /users] 6. Inserting into MariaDB');
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
 
             $newId = (int) $pdo->lastInsertId();
+            error_log('[POST /users] 7. Inserted user ID ' . $newId);
             sendJson(201, ['ok' => true, 'user' => getUserById($pdo, $newId)]);
         } catch (PDOException $e) {
+            error_log('[POST /users] FAILED DB: ' . $e->getMessage());
             try {
                 $firebaseAdmin->deleteUser($firebaseUid);
+                error_log('[POST /users] 8. Rolled back Firebase UID ' . $firebaseUid);
             } catch (Throwable $cleanupErr) {
-                error_log('Firebase cleanup failed after DB error: ' . $cleanupErr->getMessage());
+                error_log('[POST /users] Firebase cleanup failed after DB error: ' . $cleanupErr->getMessage());
             }
 
             if (($e->errorInfo[1] ?? null) === 1062) {
@@ -302,6 +319,7 @@ if ($path === '/users') {
             throw $e;
         }
     }
+
 
     sendJson(405, ['ok' => false, 'error' => 'Method not allowed']);
 }
