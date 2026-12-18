@@ -10,11 +10,6 @@ const ALLOWED_PERMISSION_KEYS = [
     'admin',
 ];
 
-function hasClaim(array $claims, string $key): bool
-{
-    return ($claims[$key] ?? false) === true;
-}
-
 function requireUserRouteAccess(array $claims, string $method): void
 {
     if ($method === 'GET') {

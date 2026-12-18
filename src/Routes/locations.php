@@ -48,15 +48,6 @@ function parseLocationInput(array $input, bool $isCreate): array
         $fields['phone'] = cleanDigitsPhone($input['phone'] ?? null);
     }
 
-    if ($isCreate || array_key_exists('users', $input)) {
-        $rawUsers = $input['users'] ?? 0;
-        if (filter_var($rawUsers, FILTER_VALIDATE_INT) === false || (int) $rawUsers < 0) {
-            $errors['users'] = 'Users must be a non-negative integer';
-        } else {
-            $fields['users'] = (int) $rawUsers;
-        }
-    }
-
     if ($isCreate || array_key_exists('status', $input)) {
         $status = strtolower(trim((string) ($input['status'] ?? 'active')));
         if (!in_array($status, ['active', 'inactive'], true)) {
@@ -76,16 +67,24 @@ function parseLocationInput(array $input, bool $isCreate): array
 function getLocationByCode(PDO $pdo, string $code): ?array
 {
     $stmt = $pdo->prepare(
-        "SELECT id,
-                code,
-                loc_name   AS name,
-                address_line1, address_line2, postcode, city,
-                loc_state  AS state,
-                phone,
-                users,
-                loc_status AS status
-         FROM locations
-         WHERE code = :code
+        "SELECT l.id,
+                l.code,
+                l.loc_name   AS name,
+                l.address_line1, l.address_line2, l.postcode, l.city,
+                l.loc_state  AS state,
+                l.phone,
+                COUNT(CASE WHEN u.user_status = 'active' THEN 1 END) AS users,
+                l.loc_status AS status
+         FROM locations l
+         LEFT JOIN users u ON u.home_location = l.code
+         WHERE l.code = :code
+         GROUP BY l.id,
+                  l.code,
+                  l.loc_name,
+                  l.address_line1, l.address_line2, l.postcode, l.city,
+                  l.loc_state,
+                  l.phone,
+                  l.loc_status
          LIMIT 1"
     );
     $stmt->execute([':code' => strtoupper($code)]);

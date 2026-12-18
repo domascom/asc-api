@@ -45,6 +45,10 @@ try {
         require dirname(__DIR__) . '/src/Routes/users.php';
         exit;
     }
+    if ($path === '/contacts' || preg_match('#^/contacts/\d+(?:/(?:addresses|persons|bank-accounts))?$#', $path)) {
+        require dirname(__DIR__) . '/src/Routes/contacts.php';
+        exit;
+    }
     sendJson(404, ['ok' => false, 'error' => 'Not found']);
 } catch (Throwable $e) {
     error_log($e->getMessage());

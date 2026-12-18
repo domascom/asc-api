@@ -130,9 +130,31 @@ function verifyFirebaseBearerToken(string $authHeader, string $projectId): ?arra
     }
 }
 
+function hasClaim(array $claims, string $key): bool
+{
+    return ($claims[$key] ?? false) === true;
+}
+
+function hasAnyClaim(array $claims, array $keys): bool
+{
+    foreach ($keys as $key) {
+        if (hasClaim($claims, $key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function requireAnyClaim(array $claims, array $keys): void
+{
+    if (!hasAnyClaim($claims, $keys)) {
+        sendJson(403, ['ok' => false, 'error' => 'Forbidden']);
+    }
+}
+
 function hasAllowedRole(array $claims, array $allowedRoles): bool
 {
-    if (($claims['admin'] ?? false) === true) {
+    if (hasClaim($claims, 'admin') || hasAnyClaim($claims, $allowedRoles)) {
         return true;
     }
     $role = $claims['role'] ?? null;
