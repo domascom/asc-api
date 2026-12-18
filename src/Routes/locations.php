@@ -98,16 +98,24 @@ $pdo = getDb();
 if ($path === '/locations') {
     if ($method === 'GET') {
         $stmt = $pdo->query(
-            "SELECT id,
-                    code,
-                    loc_name   AS name,
-                    address_line1, address_line2, postcode, city,
-                    loc_state  AS state,
-                    phone,
-                    users,
-                    loc_status AS status
-             FROM locations
-             ORDER BY id ASC"
+            "SELECT l.id,
+                    l.code,
+                    l.loc_name   AS name,
+                    l.address_line1, l.address_line2, l.postcode, l.city,
+                    l.loc_state  AS state,
+                    l.phone,
+                    COUNT(CASE WHEN u.user_status = 'active' THEN 1 END) AS users,
+                    l.loc_status AS status
+             FROM locations l
+             LEFT JOIN users u ON u.home_location = l.code
+             GROUP BY l.id,
+                      l.code,
+                      l.loc_name,
+                      l.address_line1, l.address_line2, l.postcode, l.city,
+                      l.loc_state,
+                      l.phone,
+                      l.loc_status
+             ORDER BY l.id ASC"
         );
         sendJson(200, ['ok' => true, 'locations' => $stmt->fetchAll(PDO::FETCH_ASSOC)]);
     }
