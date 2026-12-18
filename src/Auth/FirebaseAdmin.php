@@ -180,12 +180,13 @@ final class FirebaseAdmin
             $payload['displayName'] = $displayName;
         }
 
-        $res = $this->requestIdentityToolkit('accounts:signUp', $payload);
-        if (empty($res['localId'])) {
-            throw new RuntimeException('Firebase signUp did not return localId.');
+        $res = $this->requestIdentityToolkit('accounts', $payload);
+        $uid = (string) ($res['localId'] ?? '');
+        if ($uid === '') {
+            throw new RuntimeException('Firebase accounts create did not return localId.');
         }
 
-        return (string) $res['localId'];
+        return $uid;
     }
 
     public function setCustomClaims(string $uid, array $claims): void
@@ -205,7 +206,7 @@ final class FirebaseAdmin
 
     public function setUserDisabled(string $uid, bool $disabled): void
     {
-        $this->identityToolkitRequest('POST', 'accounts:update', [
+        $this->requestIdentityToolkit('accounts:update', [
             'localId' => $uid,
             'disableUser' => $disabled,
         ]);
@@ -213,7 +214,7 @@ final class FirebaseAdmin
 
     public function revokeRefreshTokens(string $uid): void
     {
-        $this->identityToolkitRequest('POST', 'accounts:update', [
+        $this->requestIdentityToolkit('accounts:update', [
             'localId' => $uid,
             'validSince' => time(),
         ]);
