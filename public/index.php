@@ -40,7 +40,7 @@ try {
         require dirname(__DIR__) . '/src/Routes/locations.php';
         exit;
     }
-    if ($path === '/users' || preg_match('#^/users/[1-9][0-9]*$#', $path)) {
+    if ($path === '/users' || preg_match('#^/users/[^/]+$#', $path)) {
         $firebaseAdmin = new App\Auth\FirebaseAdmin('/var/www/api.asc.com.my/config/firebase-service-account.json');
         require dirname(__DIR__) . '/src/Routes/users.php';
         exit;
